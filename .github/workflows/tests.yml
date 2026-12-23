@@ -10,11 +10,12 @@ permissions:
 jobs:
   swift:
     strategy:
+      fail-fast: false
       matrix:
         os: [ubuntu-24.04, macos-15]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: swift --version
       - run: swift test
       - run: swift test -c release
@@ -22,7 +23,7 @@ jobs:
   reference:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Generate 100,000 transitions with fsrs-rs
         run: |
           cargo run --locked --release --manifest-path Tools/RustReference/Cargo.toml -- 100000 > "$RUNNER_TEMP/reference.csv"
