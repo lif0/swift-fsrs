@@ -1,8 +1,8 @@
 # swift-fsrs
 
-A pure Swift implementation of the Free Spaced Repetition Scheduler (FSRS-7) for offline review scheduling.
+A pure Swift implementation of the Free Spaced Repetition Scheduler (FSRS-7).
 
-**Status** — Early development. The Swift package is not yet available to install.
+An independent Swift package for offline review scheduling. The API is under development.
 
 ## How FSRS-7 works
 
@@ -16,21 +16,60 @@ It combines two forgetting curves and measures elapsed time in fractional days.
 That lets it distinguish a review ten minutes after the last answer from one
 eight hours later, even when both happen on the same day.
 
-## Package scope
+## Installation
 
-The goal is a dependency-free Swift package for Apple platforms and Linux.
-Apps will be able to
+The library requires Swift 6.0 or later and has no external dependencies.
+In Xcode, add the local `swift-fsrs` folder as a package dependency and link the
+`FSRS` product. In a sibling Swift package, use `.package(path: "../swift-fsrs")`
+and add `.product(name: "FSRS", package: "swift-fsrs")` to your target.
 
-- Preview the next memory state and review interval for **Again**, **Hard**, **Good**, and **Easy**.
-- Estimate recall probability at a given time and replay a card’s review history.
-- Use the 34 default FSRS-7 parameters or supply a set fitted to a learner’s history.
+## Schedule a review
 
-The host app will manage storage, review queues, and learning steps.
-Parameter fitting can run separately, so scheduling stays offline.
+```swift
+import FSRS
+
+let scheduler = FSRS()
+let first = try scheduler.review(state: nil, rating: .again, elapsedDays: 0)
+
+// Preview the four possible answers ten minutes later.
+let preview = try scheduler.nextStates(
+    after: first.state,
+    elapsedDays: 10 / 1440,
+    desiredRetention: 0.9
+)
+let chosen = preview[.good]
+let nextState = chosen.state
+let secondsUntilReview = Double(chosen.intervalDays) * 86_400
+```
+
+Persist the chosen memory state and the actual time of the answer.
+For the next review, divide elapsed seconds by 86,400. The interval returned
+by the scheduler can be shorter than a minute. The host app controls rounding,
+learning steps, notifications, and the review queue.
+
+### Use personalized parameters
+
+`Parameters` encodes as an array of 34 numbers. The initializer rejects an
+incorrect count or nonfinite values and clips finite weights to the reference
+bounds. A server can fit these weights separately. Replay the history with
+the new weights to refresh the state of an existing card.
+
+```swift
+import FSRS
+
+func rebuild(weights: [Float], history: [Review]) throws -> MemoryState? {
+    let scheduler = FSRS(parameters: try Parameters(weights))
+    return try scheduler.memoryState(after: history)
+}
+```
+
+Supply reviews in chronological order. Each `Review.elapsedDays` is the gap
+since the preceding answer, with zero for the first rating. Empty histories
+return `nil` unless a starting state is provided.
 
 ## Reference implementation
 
-This project will port the FSRS-7 scheduler from
+This project ports the FSRS-7 scheduler from
 [Open Spaced Repetition’s `fsrs-rs`](https://github.com/open-spaced-repetition/fsrs-rs)
 to Swift. The [algorithm specification](https://github.com/open-spaced-repetition/awesome-fsrs/wiki/The-Algorithm#fsrs-7)
 explains the equations. The Rust implementation defines the expected numerical
@@ -70,8 +109,25 @@ learning steps or rounding.
 | Good | 3.13768 | 3.9221 | 3.5307243 | 4.7777247 |
 | Easy | 9.427279 | 11.7841 | 1.0 | 53.869392 |
 
-These values come from the Rust implementation and serve as targets for future Swift tests.
+## Verification
+
+Run `swift test` to check the scheduler against the bundled Rust examples.
+The extended check requires Cargo and uses the pinned Rust crate only to
+generate test data.
+
+```sh
+reference=$(mktemp)
+cargo run --locked --release --manifest-path Tools/RustReference/Cargo.toml -- 100000 > "$reference"
+FSRS_REFERENCE_FILE="$reference" swift test -c release --filter rustReference
+```
+
+The generator uses two parameter sets, all four ratings, and gaps from zero
+to a year. Each row starts from a Rust snapshot to isolate a single transition.
+Tests compare both stability values, difficulty, recall, and the next interval.
+Relative tolerances are 0.01% for state and recall and 0.1% for intervals.
+Near zero, the absolute tolerance is 0.000001 for state and recall, and
+0.0000001 days for the interval.
 
 ## License
 
-[BSD 3-Clause](LICENSE)
+[BSD 3-Clause](LICENSE). See [NOTICE](NOTICE) for the upstream license.
