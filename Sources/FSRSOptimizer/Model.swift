@@ -106,14 +106,14 @@ struct Model<Number: ModelNumber> {
     }
 
     /// The state after a review `elapsed` days after the last one.
-    func state(after state: State, elapsed: Number, rating: Int) -> State {
+    func state(after state: State, elapsed: Number, rating: Int, predicted: Number? = nil) -> State {
         let stability = state.stability.clamped(to: Bounds.stability)
         let difficulty = state.difficulty.clamped(to: Bounds.difficulty)
         let fastStability = state.fastStability.clamped(to: Bounds.stability)
         let elapsed = elapsed.clamped(atLeast: 0)
 
         let current = State(stability: stability, fastStability: fastStability, difficulty: difficulty)
-        let recall = retrievability(after: elapsed, of: current)
+        let recall = predicted ?? retrievability(after: elapsed, of: current)
         let slow = self.stability(
             after: stability, difficulty: difficulty, recall: recall, rating: rating, parametersFrom: 7
         )
