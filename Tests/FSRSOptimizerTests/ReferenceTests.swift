@@ -33,8 +33,8 @@ private func sample(cards: Int) throws -> TrainingData {
         let fields = row.split(separator: ",")
         try #require(fields.count == 6 + Parameters.count)
         let cards = try #require(Int(fields[0]))
-        let flag = Bool(String(fields[1]))
-        let penalties = try #require(flag)
+        try #require(fields[1] == "true" || fields[1] == "false")
+        let penalties = fields[1] == "true"
         let scores = fields[2...5].compactMap { Double($0) }
         try #require(scores.count == 4)
         let rust = try Parameters(fields.dropFirst(6).compactMap { Float($0) })

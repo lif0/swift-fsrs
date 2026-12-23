@@ -26,3 +26,7 @@ jobs:
           test "$(wc -l < "$RUNNER_TEMP/reference.csv")" -eq 100002
       - name: Compare Swift scheduling results with Rust
         run: FSRS_REFERENCE_FILE="$RUNNER_TEMP/reference.csv" swift test -c release --filter rustReference
+      - name: Compare on-device fitting with Rust
+        run: |
+          cargo run --locked --release --manifest-path Tools/RustReference/Cargo.toml --bin optimizer > "$RUNNER_TEMP/optimizer.csv"
+          FSRS_OPTIMIZER_REFERENCE="$RUNNER_TEMP/optimizer.csv" swift test -c release --filter rustOptimizerReference
