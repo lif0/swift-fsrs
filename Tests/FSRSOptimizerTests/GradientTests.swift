@@ -45,3 +45,10 @@ func checkGradient(_ gradient: [Double], at weights: [Double], evaluate: ([Doubl
         #expect(abs(output.value - Double(p)) < 1e-5)
     }
 }
+
+@Test func schedulePenaltyMatchesFiniteDifferences() {
+    let weights = Parameters.default.values.map(Double.init)
+    let penalty = SchedulePenalty.penalty(weights)
+    #expect(penalty.value > 0)
+    checkGradient(penalty.gradient, at: weights) { SchedulePenalty.penalty($0).value }
+}
