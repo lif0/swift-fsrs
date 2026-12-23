@@ -3,9 +3,14 @@ import PackageDescription
 
 let package = Package(
     name: "swift-fsrs",
-    products: [.library(name: "FSRS", targets: ["FSRS"])],
+    products: [
+        .library(name: "FSRS", targets: ["FSRS"]),
+        .library(name: "FSRSOptimizer", targets: ["FSRSOptimizer"])
+    ],
     targets: [
         .target(name: "FSRS"),
+        .target(name: "FSRSOptimizer", dependencies: ["FSRS"]),
+        .testTarget(name: "FSRSOptimizerTests", dependencies: ["FSRSOptimizer", "FSRS"]),
         .testTarget(
             name: "FSRSTests", dependencies: ["FSRS"],
             resources: [.copy("reference.csv")]
