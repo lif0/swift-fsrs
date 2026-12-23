@@ -3,6 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "swift-fsrs",
+    platforms: [.iOS(.v13), .macOS(.v10_15), .watchOS(.v6), .tvOS(.v13)],
     products: [
         .library(name: "FSRS", targets: ["FSRS"]),
         .library(name: "FSRSOptimizer", targets: ["FSRSOptimizer"])
