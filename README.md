@@ -2,7 +2,7 @@
 
 A pure Swift implementation of the Free Spaced Repetition Scheduler (FSRS-7).
 
-An independent Swift package for offline review scheduling. The API is under development.
+An independent Swift package for offline review scheduling and on-device training. The API is under development.
 
 ## How FSRS-7 works
 
@@ -51,7 +51,7 @@ learning steps, notifications, and the review queue.
 
 `Parameters` encodes as an array of 34 numbers. The initializer rejects an
 incorrect count or nonfinite values and clips finite weights to the reference
-bounds. A server can fit these weights separately. Replay the history with
+bounds. Replay the history with
 the new weights to refresh the state of an existing card.
 
 ```swift
@@ -66,6 +66,56 @@ func rebuild(weights: [Float], history: [Review]) throws -> MemoryState? {
 Supply reviews in chronological order. Each `Review.elapsedDays` is the gap
 since the preceding answer, with zero for the first rating. Empty histories
 return `nil` unless a starting state is provided.
+
+## Fit parameters on device
+
+Link the optional `FSRSOptimizer` product alongside `FSRS`. Training runs locally
+on one worker and supports task cancellation. The app supplies one array of
+timestamped answers per card, grouped for a single learner. The library stores
+nothing on disk. Keep the saved weights until a run succeeds.
+
+```swift
+import FSRS
+import FSRSOptimizer
+
+func personalize(
+    histories: [[TrainingReview]],
+    current: Parameters = .default
+) async throws -> OptimizationResult {
+    let data = try TrainingData(histories)
+    return try await Optimizer().optimize(data, startingFrom: current)
+}
+```
+
+Create each answer with `TrainingReview(date: reviewedAt, rating: .good)`.
+`TrainingData` sorts each history and keeps the first answer at a duplicate
+timestamp on the same card. It computes gaps in fractional days. A card's first
+answer initializes memory. Each later answer contributes one prediction.
+Building this index and calling `data.evaluate(current)` are synchronous, so do
+that work off the main actor for large histories.
+
+Use `result.parameters` with `FSRS(parameters:)`. Check `result.decision` before
+writing to storage or rebuilding card states.
+
+| Decision | Meaning |
+| --- | --- |
+| `.insufficientData` | Training was skipped. The result keeps the current weights and has no scores. |
+| `.keptCurrent` | The candidate failed to lower log loss on the held-out answers. |
+| `.accepted` | Save the candidate and replay card histories with the new weights. |
+
+`optimize` requires at least 500 predictions. It trains on the oldest 80% and
+scores both sets of weights on the remaining answers, keeping ties at the cutoff
+together in the test set. Earlier answers still contribute to each card's memory.
+The result includes `baseline` and `candidate` scores with recency-weighted log
+loss and binned RMSE. The cutoff and acceptance rule are Swift package defaults.
+
+For experiments, `try await Optimizer().fit(data)` uses the full training set
+without a holdout. Both paths skip training below 64 training predictions or
+when every training history prefix has exactly one gap of at least a day.
+Training uses up to 1,024 answers per card, nine epochs of Adam, cosine learning
+rate decay, and an L2 penalty centered on the starting weights. Scheduling
+penalties discourage extreme interval growth and very short intervals. Pass
+`Optimizer(schedulePenalties: false)` to disable them.
 
 ## Reference implementation
 
@@ -111,7 +161,7 @@ learning steps or rounding.
 
 ## Verification
 
-Run `swift test` to check the scheduler against the bundled Rust examples.
+Run `swift test` to check both products against the bundled Rust examples.
 The extended check requires Cargo and uses the pinned Rust crate only to
 generate test data.
 
@@ -128,6 +178,31 @@ Relative tolerances are 0.01% for state and recall and 0.1% for intervals.
 Near zero, the absolute tolerance is 0.000001 for state and recall, and
 0.0000001 days for the interval.
 
+### Optimizer checks
+
+The training loop follows [fsrs-rs training](https://github.com/open-spaced-repetition/fsrs-rs/blob/c114a02fcd3108024e62c2bf8529be4329d7cbb6/src/training.rs)
+and its [FSRS-7 penalties](https://github.com/open-spaced-repetition/fsrs-rs/blob/c114a02fcd3108024e62c2bf8529be4329d7cbb6/src/training_v7.rs).
+The differentiable model, reverse-mode differentiation, scheduling penalties,
+and batch random number generator include code adapted from
+[FSRSKit](https://github.com/yasinErdemli/FSRSKit/tree/667051e2323025e55d256054e592245eb314f947).
+Neither Swift product requires Rust or FSRSKit at runtime.
+
+Tests check gradients using central differences. The Rust generator trains on
+eight rounds of synthetic reviews and evaluates the next two, with scheduling
+penalties both enabled and disabled. To regenerate the comparisons locally, run
+
+```sh
+optimizer=$(mktemp)
+cargo run --locked --release --manifest-path Tools/RustReference/Cargo.toml --bin optimizer > "$optimizer"
+FSRS_OPTIMIZER_REFERENCE="$optimizer" swift test -c release --filter rustOptimizerReference
+```
+
+With identical weights, the metric tolerance is 0.00001. For a single batch
+the tests compare all 34 fitted weights within 0.002 and scores within 0.0002.
+Swift differentiates in `Double` and uses a different deterministic shuffle
+from Rust. For multiple batches the tests compare held-out log loss and binned
+RMSE within 0.005 and require lower log loss than the default on these fixtures.
+
 ## License
 
-[BSD 3-Clause](LICENSE). See [NOTICE](NOTICE) for the upstream license.
+[BSD 3-Clause](LICENSE). See [NOTICE](NOTICE) for upstream licenses.
