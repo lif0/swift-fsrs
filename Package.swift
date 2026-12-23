@@ -6,6 +6,9 @@ let package = Package(
     products: [.library(name: "FSRS", targets: ["FSRS"])],
     targets: [
         .target(name: "FSRS"),
-        .testTarget(name: "FSRSTests", dependencies: ["FSRS"])
+        .testTarget(
+            name: "FSRSTests", dependencies: ["FSRS"],
+            resources: [.copy("reference.csv")]
+        )
     ]
 )
