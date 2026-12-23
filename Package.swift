@@ -10,7 +10,10 @@ let package = Package(
     targets: [
         .target(name: "FSRS"),
         .target(name: "FSRSOptimizer", dependencies: ["FSRS"]),
-        .testTarget(name: "FSRSOptimizerTests", dependencies: ["FSRSOptimizer", "FSRS"]),
+        .testTarget(
+            name: "FSRSOptimizerTests", dependencies: ["FSRSOptimizer", "FSRS"],
+            resources: [.copy("optimizer.csv")]
+        ),
         .testTarget(
             name: "FSRSTests", dependencies: ["FSRS"],
             resources: [.copy("reference.csv")]
